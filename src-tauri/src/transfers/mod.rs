@@ -806,6 +806,13 @@ impl Inner {
                 t.error_message = Some("Canceled.".to_owned());
             }
             Outcome::Failed(err) => {
+                // The message is generic; the provider's own code is not.
+                tracing::warn!(
+                    transfer_id = %t.id,
+                    code = err.code_str(),
+                    details = err.details.as_deref().unwrap_or("none"),
+                    "transfer failed"
+                );
                 t.status = TransferStatus::Failed;
                 t.error_code = Some(err.code_str());
                 t.error_message = Some(err.message.clone());
