@@ -68,6 +68,15 @@ export const commands = {
 	/**  Loads an image, PDF, or the beginning of a text file for preview. */
 	previewObject: (connectionId: string, bucket: string, key: string) => typedError<ObjectPreview, AppError>(__TAURI_INVOKE("preview_object", { connectionId, bucket, key })),
 	/**
+	 *  Lists both locations and reports what the source has, in the date range,
+	 *  that the destination doesn't. Changes nothing. Progress arrives as
+	 *  `compare-progress` events.
+	 */
+	compareLocations: (input: CompareInput) => typedError<CompareResult, AppError>(__TAURI_INVOKE("compare_locations", { input })),
+	cancelComparison: (comparisonId: string) => __TAURI_INVOKE<void>("cancel_comparison", { comparisonId }),
+	/**  Queues copies of differences to the same relative keys at the destination. */
+	enqueueCompareCopy: (input: EnqueueCompareCopyInput) => typedError<EnqueueItemResult[], AppError>(__TAURI_INVOKE("enqueue_compare_copy", { input })),
+	/**
 	 *  Opens the native file picker from Rust and returns opaque selections; the
 	 *  frontend never sees a path it could send back (TSD §6.4, ADR-012).
 	 */
@@ -137,6 +146,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	compareProgress: makeEvent<CompareProgress>("compare-progress"),
 	fileDragHover: makeEvent<FileDragHover>("file-drag-hover"),
 	filesDropped: makeEvent<FilesDropped>("files-dropped"),
 	folderRelocateProgress: makeEvent<FolderRelocateProgress>("folder-relocate-progress"),
@@ -202,6 +212,51 @@ export type BucketInfo = {
 	createdAt: string | null,
 	/**  Reported by AWS ListBuckets; other providers usually omit it. */
 	region: string | null,
+};
+
+/**  A difference to copy, as reported by the comparison. */
+export type CompareCopyItem = {
+	key: string,
+	size: number | null,
+	/**  The destination had another version, which the user agreed to replace. */
+	replace: boolean,
+	/**  Version to replace; a different one by now is left alone. */
+	destinationEtag: string | null,
+};
+
+export type CompareInput = {
+	/**  Chosen by the caller; names this run in progress events and cancel. */
+	comparisonId: string,
+	source: StorageLocation,
+	destination: StorageLocation,
+	/**  RFC 3339. Only source objects last modified at or after this moment. */
+	modifiedFrom: string | null,
+	/**  RFC 3339. Only source objects last modified before this moment. */
+	modifiedBefore: string | null,
+};
+
+/**  Objects listed so far by a running comparison. */
+export type CompareProgress = {
+	comparisonId: string,
+	sourceObjects: number,
+	destinationObjects: number,
+};
+
+export type CompareResult = {
+	/**
+	 *  Grouped by kind, then in key order. Cut off at
+	 *  [`MAX_DIFFERENCES`](crate::services::compare_service::MAX_DIFFERENCES);
+	 *  the totals below always cover everything.
+	 */
+	differences: Difference[],
+	truncated: boolean,
+	missing: DifferenceTotal,
+	sourceNewer: DifferenceTotal,
+	destinationNewer: DifferenceTotal,
+	/**  Source objects in the date range that the destination already has. */
+	identical: number,
+	/**  Every object listed at the source, whatever its date. */
+	sourceObjects: number,
 };
 
 /**
@@ -303,6 +358,42 @@ export type DiagnosticsInfo = {
 	os: string,
 	arch: string,
 	databaseOk: boolean,
+};
+
+/**  A source object the destination doesn't have in the same version. */
+export type Difference = {
+	kind: DifferenceKind,
+	/**  Full key at the source. */
+	key: string,
+	/**  Key relative to both compared folders. */
+	name: string,
+	size: number | null,
+	lastModified: string | null,
+	destinationSize: number | null,
+	destinationLastModified: string | null,
+	destinationEtag: string | null,
+};
+
+export type DifferenceKind = 
+/**  Only the source has it. */
+"MISSING" | 
+/**  The contents differ and the source was modified last. */
+"SOURCE_NEWER" | 
+/**
+ *  The contents differ and the destination was modified last (or the
+ *  order is unknown), so copying may undo a newer change.
+ */
+"DESTINATION_NEWER";
+
+export type DifferenceTotal = {
+	count: number,
+	bytes: number | null,
+};
+
+export type EnqueueCompareCopyInput = {
+	source: StorageLocation,
+	destination: StorageLocation,
+	items: CompareCopyItem[],
 };
 
 /**
@@ -571,6 +662,14 @@ export type SetBucketPublicUrlInput = {
 export type ShareLink = {
 	url: string,
 	expiresAt: string,
+};
+
+/**  A bucket, or a folder in one, on a saved connection. */
+export type StorageLocation = {
+	connectionId: string,
+	bucket: string,
+	/**  Ends in `/`; empty for the whole bucket. */
+	prefix: string,
 };
 
 /**

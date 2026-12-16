@@ -10,3 +10,7 @@ auditConfig:
     # minimatch@3. stylus never runs in this project, and glob@7 cannot use
     # the fixed major (11), so pinning would break it rather than fix it.
     - GHSA-g3hv-75wg-m249
+    # glob ignores an absolute `ignore` pattern in paths with braces, reached
+    # only as stylus > glob@7, which never runs here (see above). The fix is
+    # in glob 14, which stylus can't use.
+    - GHSA-c6wh-w8c3-cv3g

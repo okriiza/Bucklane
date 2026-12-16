@@ -46,7 +46,8 @@ pub fn build_client(config: &ResolvedConfig, secret: &SecretString) -> Client {
 
     // Default CRC checksums on every request are an AWS-specific behavior
     // that many S3-compatible services reject; only send them when required.
-    if config.provider != ProviderType::Aws {
+    // "Amazon S3" with its own endpoint is usually another service too.
+    if config.provider != ProviderType::Aws || config.endpoint.is_some() {
         builder = builder
             .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
             .response_checksum_validation(ResponseChecksumValidation::WhenRequired);
@@ -119,5 +120,40 @@ impl ClientCache {
             .lock()
             .expect("client cache poisoned")
             .retain(|(id, _), _| id != connection_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checksums(provider: ProviderType, endpoint: Option<&str>) -> RequestChecksumCalculation {
+        let config = ResolvedConfig {
+            provider,
+            endpoint: endpoint.map(str::to_owned),
+            region: "us-east-1".into(),
+            access_key_id: "test".into(),
+            force_path_style: false,
+            allow_insecure_http: false,
+        };
+        build_client(&config, &SecretString::new("test".to_owned()))
+            .config()
+            .request_checksum_calculation()
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn only_amazon_itself_gets_default_checksums() {
+        let required = RequestChecksumCalculation::WhenRequired;
+        assert_ne!(checksums(ProviderType::Aws, None), required);
+        assert_eq!(
+            checksums(ProviderType::Aws, Some("https://s3.example.com")),
+            required
+        );
+        assert_eq!(
+            checksums(ProviderType::Custom, Some("https://s3.example.com")),
+            required
+        );
     }
 }

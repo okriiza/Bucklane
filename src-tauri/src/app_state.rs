@@ -10,6 +10,7 @@ use crate::repositories::bucket_public_url_repository::BucketPublicUrlRepository
 use crate::repositories::settings_repository::SettingsRepository;
 use crate::security::credential_store::CredentialStore;
 use crate::security::local_selection::SelectionRegistry;
+use crate::services::compare_service::{CompareService, ComparisonRegistry};
 use crate::services::connection_service::ConnectionService;
 use crate::services::delete_plans::DeletePlanRegistry;
 use crate::services::object_service::ObjectService;
@@ -27,6 +28,7 @@ pub struct AppState {
     clients: Arc<ClientCache>,
     delete_plans: DeletePlanRegistry,
     relocate_plans: RelocatePlanRegistry,
+    pub comparisons: ComparisonRegistry,
     pub selections: SelectionRegistry,
     transfers: Option<TransferManager>,
 }
@@ -47,6 +49,7 @@ impl AppState {
             clients,
             delete_plans: DeletePlanRegistry::default(),
             relocate_plans: RelocatePlanRegistry::default(),
+            comparisons: ComparisonRegistry::default(),
             selections: SelectionRegistry::default(),
             transfers,
         }
@@ -78,6 +81,10 @@ impl AppState {
             &self.delete_plans,
             &self.relocate_plans,
         ))
+    }
+
+    pub fn compare(&self) -> Result<CompareService<'_>, AppError> {
+        Ok(CompareService::new(self.connections()?, &self.comparisons))
     }
 
     pub fn settings(&self) -> Result<SettingsService<'_>, AppError> {

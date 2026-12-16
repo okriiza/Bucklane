@@ -52,3 +52,9 @@ export function uploadChangesListing(
   if (slash === -1) return true;
   return !listedKeys.has(prefix + rest.slice(0, slash + 1));
 }
+
+/** A typed folder as a key prefix: "/photos" → "photos/"; empty stays empty. */
+export function toFolderPrefix(typed: string): string {
+  const trimmed = typed.trim().replace(/^\/+/, "");
+  return trimmed && !trimmed.endsWith("/") ? `${trimmed}/` : trimmed;
+}

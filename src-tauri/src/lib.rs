@@ -34,6 +34,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             events::FilesDropped,
             events::FileDragHover,
             events::FolderRelocateProgress,
+            events::CompareProgress,
             updates::UpdateProgress,
         ])
         .commands(tauri_specta::collect_commands![
@@ -70,6 +71,9 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::objects::cancel_prefix_relocate,
             commands::objects::create_share_link,
             commands::objects::preview_object,
+            commands::compare::compare_locations,
+            commands::compare::cancel_comparison,
+            commands::compare::enqueue_compare_copy,
             commands::files::pick_upload_files,
             commands::files::pick_upload_folder,
             commands::files::pick_download_directory,

@@ -10,8 +10,10 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import Input from "@/components/ui/input/Input.vue";
 import Label from "@/components/ui/label/Label.vue";
 import NativeSelect from "@/components/ui/native-select/NativeSelect.vue";
-import { commands, type RelocateMode, type StorageObject } from "@/services/tauri";
+import { useBucketNames } from "@/composables/useBucketNames";
+import type { RelocateMode, StorageObject } from "@/services/tauri";
 import { useConnectionStore } from "@/stores/connections";
+import { toFolderPrefix } from "@/utils/prefix";
 
 export interface CopyDestination {
   connectionId: string;
@@ -37,8 +39,7 @@ const mode = ref<RelocateMode>("COPY");
 const destinationId = ref("");
 const destinationBucket = ref("");
 const folder = ref("");
-const buckets = ref<string[]>([]);
-const bucketsLoading = ref(false);
+const { buckets, loading: bucketsLoading } = useBucketNames(destinationId);
 
 const source = computed(() => connections.byId(props.connectionId));
 const destination = computed(() => connections.byId(destinationId.value));
@@ -47,10 +48,7 @@ const summary = computed(() =>
     ? (props.entries[0]?.name ?? "")
     : t("copyTo.items", { count: props.entries.length }, props.entries.length),
 );
-const prefix = computed(() => {
-  const trimmed = folder.value.trim().replace(/^\/+/, "");
-  return trimmed && !trimmed.endsWith("/") ? `${trimmed}/` : trimmed;
-});
+const prefix = computed(() => toFolderPrefix(folder.value));
 const sameAsSource = computed(
   () =>
     destinationId.value === props.connectionId &&
@@ -83,24 +81,11 @@ watch(open, (isOpen) => {
   mode.value = props.initialMode ?? "COPY";
 });
 
-// Suggestions only: a bucket the keys can't list can still be typed in.
-watch(destinationId, async (id) => {
+watch(destinationId, (id) => {
   destinationBucket.value = id === props.connectionId ? props.bucket : "";
-  buckets.value = [];
-  if (!id) return;
-  bucketsLoading.value = true;
-  const [listed, bookmarks] = await Promise.all([
-    commands.listBuckets(id),
-    commands.listBucketBookmarks(id),
-  ]);
-  if (destinationId.value !== id) return;
-  const names = new Set<string>();
-  if (listed.status === "ok") listed.data.forEach((b) => names.add(b.name));
-  if (bookmarks.status === "ok") bookmarks.data.forEach((b) => names.add(b.bucketName));
-  buckets.value = [...names].sort((a, b) => a.localeCompare(b));
-  if (!destinationBucket.value && buckets.value.length === 1)
-    destinationBucket.value = buckets.value[0] ?? "";
-  bucketsLoading.value = false;
+});
+watch(buckets, (names) => {
+  if (!destinationBucket.value && names.length === 1) destinationBucket.value = names[0] ?? "";
 });
 
 function submit() {

@@ -51,6 +51,7 @@ Available for **macOS** (Apple Silicon and Intel), **Windows**, and **Linux**.
 | **Upload and download in the background**      | Transfer single files or entire folders. Every transfer joins a queue with live progress; cancel or retry at any time. Large files are sent in parallel parts and streamed from disk, so they never fill your memory.   |
 | **Drag and drop**                              | Drop files or whole folders from your desktop into Bucklane to upload them with their structure intact, or drag files and folders onto another folder to move them inside the bucket.                                   |
 | **Copy or move between buckets and providers** | Copy or move files or whole folders to another bucket, on the same or another connection, for example from Amazon S3 to Cloudflare R2. They run in the transfer queue with progress and keep content type and metadata. |
+| **Compare buckets**                            | See what one bucket has that another doesn't, filtered by date, and copy only that. Useful for catching up after switching storage providers.                                                                           |
 | **Safe file operations**                       | Rename, copy, and move files. A move deletes the original only after the copy is verified. Replacing an existing file always asks first.                                                                                |
 | **Folder delete you can trust**                | Before deleting a folder, Bucklane counts exactly how many objects and bytes will be removed and deletes only those.                                                                                                    |
 | **Quick preview**                              | Press Space or double-click to preview images, PDFs, and text or code files without downloading them first.                                                                                                             |
@@ -277,6 +278,21 @@ Nothing is ever overwritten without your confirmation.
 - **Copy** never changes the originals. **Move** deletes each original only after its copy is verified, and only if the original didn't change in the meantime. Otherwise the original is kept and the transfer shows why, in amber.
 - Content type, caching and download headers, and custom metadata are copied. Storage class, permissions (ACLs), and encryption settings are not; the destination's defaults apply.
 
+### Comparing buckets and catching up after a migration
+
+Use this when you switched from one storage to another and files kept arriving at the old one.
+
+1. Click **Compare** in the sidebar, or open the old bucket or folder and click **Compare with…**.
+2. Choose the old storage under **Copy from** and the new one under **Copy to**. Leave **Folder** empty to compare whole buckets.
+3. Set **Changed since** to the day you switched. Leave **Until** empty to include everything up to now. Dates are the last-modified dates at the source, in your computer's time zone, and both days are included.
+4. Click **Compare**. This only lists both sides; nothing is changed. The result is grouped:
+   - **Missing** — only the source has it. Selected for you.
+   - **Changed at the source** — the destination has an older version. Selected for you.
+   - **Newer at the destination** — the contents differ, but the destination was written last, for example by your app after the switch. Not selected, because copying would put the older version back.
+5. Click **Copy to destination**. If anything will be replaced, Bucklane asks first. The copies run in **Transfers**; when they finish, click **Compare again** to check that nothing is left.
+
+When you click **Copy to destination**, objects that changed there since the comparison are left alone. Objects deleted at the source are not deleted at the destination.
+
 ### Previewing files
 
 - Select a file and press **Space**, double-click it, or choose **Preview** from the **⋯** menu or the details panel.
@@ -391,6 +407,8 @@ Still stuck? Open **About → Report a problem**: **Copy diagnostics** gives a s
 - A single folder rename, copy, or move is limited to **10,000** objects, and so is a folder copy or move to another bucket.
 - A single folder upload or download is limited to **10,000** files. Empty folders aren't uploaded.
 - Copying or moving to a bucket on **another connection** streams every file through your computer, so it's limited by your connection speed. (Within one connection the provider copies directly; if it can't, Bucklane falls back to streaming.)
+- A comparison shows and copies at most **10,000** differences at a time; copy those and compare again for the rest. S3 can't filter by date, so the whole source bucket or folder is listed even for a short date range.
+- A comparison uses size, ETag, and date, not the contents. Objects uploaded in parts count as the same when their sizes match and the source isn't newer. Objects encrypted with KMS keys can show up as **Newer at the destination** even after a correct copy, because their ETags always differ.
 - A single folder delete is limited to **100,000** objects.
 - Uploads, copies, and moves below the multipart threshold (64 MB by default) start over when resumed; larger ones continue from the parts already stored. A paused or failed upload keeps its stored parts on the provider until it is resumed, canceled, or cleared from the list.
 - Installers aren't code-signed yet (see [Download and install](#download-and-install)).

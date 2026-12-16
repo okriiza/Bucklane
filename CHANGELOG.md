@@ -2,6 +2,22 @@
 
 Notable changes to Bucklane. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **Compare buckets.** Find what one bucket has that another doesn't, then copy only that, for example files that kept arriving at the old storage after you switched. Open **Compare** in the sidebar, or **Compare with…** in a bucket or folder, and optionally set a date range. Missing and changed objects are selected for you; objects that are newer at the destination are listed separately and left unselected. Copies run in the transfer queue, and nothing is replaced without asking.
+
+### Fixed
+
+- A connection of type Amazon S3 with its own endpoint no longer sends Amazon-only checksums, which some S3-compatible services don't accept.
+- The log now records the storage provider's own error code when a transfer fails.
+
+### Security
+
+- Updated the bundled SQLite, which could return stale memory when opening a crafted database ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459)). Bucklane only opens its own database.
+- Updated `serde_json`, `url`, `cookie`, and `vue-i18n` to releases that fix known advisories.
+
 ## 0.10.0 — 2026-11-16
 
 ### Added

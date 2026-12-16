@@ -446,6 +446,47 @@ function respond(cmd: string, args: Record<string, unknown> = {}): unknown {
         key: `${input.destinationPrefix}${key.split("/").filter(Boolean).pop()}`,
       }));
     }
+    case "compare_locations": {
+      const { source } = args.input as { source: { prefix: string } };
+      const entry = (
+        kind: string,
+        name: string,
+        size: number,
+        minutes: number,
+        existing: [size: number, minutes: number] | null = null,
+      ) => ({
+        kind,
+        key: source.prefix + name,
+        name,
+        size,
+        lastModified: ago(minutes),
+        destinationSize: existing?.[0] ?? null,
+        destinationLastModified: existing ? ago(existing[1]) : null,
+        destinationEtag: existing ? '"9b2cf535f27731c974343645a3985328"' : null,
+      });
+      return {
+        differences: [
+          entry("MISSING", "invoices/2026/12/INV-20991.pdf", 238_114, 95),
+          entry("MISSING", "invoices/2026/12/INV-20992.pdf", 241_820, 61),
+          entry("MISSING", "uploads/avatars/8f31c2.webp", 48_220, 1_610),
+          entry("MISSING", "uploads/videos/onboarding-v3.mp4", 184_220_341, 2_890),
+          entry("SOURCE_NEWER", "exports/customers.csv", 91_377, 410, [73_821, 8_900]),
+          entry("DESTINATION_NEWER", "config/flags.json", 2_148, 3_200, [2_310, 45]),
+        ],
+        truncated: false,
+        missing: { count: 4, bytes: 184_748_495 },
+        sourceNewer: { count: 1, bytes: 91_377 },
+        destinationNewer: { count: 1, bytes: 2_148 },
+        identical: 1_284,
+        sourceObjects: 48_310,
+      };
+    }
+    case "cancel_comparison":
+      return null;
+    case "enqueue_compare_copy": {
+      const { items } = args.input as { items: { key: string }[] };
+      return items.map(({ key }, i) => ({ kind: "queued", transferId: `compare-${i}`, key }));
+    }
     case "set_bucket_public_url":
       return (args.input as { baseUrl: string | null }).baseUrl;
     case "create_share_link": {
@@ -513,6 +554,9 @@ export function install() {
     },
     transformCallback: () => nextCallback++,
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+  };
+  (window as unknown as Record<string, unknown>).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener: () => {},
   };
 }
 
