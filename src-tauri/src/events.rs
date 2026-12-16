@@ -30,6 +30,15 @@ pub struct FolderRelocateProgress {
     pub total: u32,
 }
 
+/// Objects listed so far by a running comparison.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareProgress {
+    pub comparison_id: String,
+    pub source_objects: u32,
+    pub destination_objects: u32,
+}
+
 /// Whether OS files are currently being dragged over the window.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct FileDragHover(pub bool);

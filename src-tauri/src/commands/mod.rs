@@ -1,4 +1,5 @@
 pub mod buckets;
+pub mod compare;
 pub mod connections;
 pub mod diagnostics;
 pub mod files;

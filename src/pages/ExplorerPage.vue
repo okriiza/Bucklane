@@ -8,6 +8,7 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
+  GitCompareArrows,
   Pencil,
   RefreshCw,
   Search,
@@ -47,6 +48,7 @@ import {
 import { useObjectDrag } from "@/composables/useObjectDrag";
 import { useTransferActions } from "@/composables/useTransferActions";
 import { toAppError } from "@/services/tauri";
+import { useCompareStore } from "@/stores/compare";
 import { useConnectionStore } from "@/stores/connections";
 import { useExplorerStore } from "@/stores/explorer";
 import { copyText, s3Uri } from "@/utils/clipboard";
@@ -66,6 +68,7 @@ const uploadTarget = computed(() => ({
 const { t } = useI18n();
 const connections = useConnectionStore();
 const explorer = useExplorerStore();
+const compare = useCompareStore();
 const filter = ref("");
 
 const connectionName = computed(() => connections.byId(props.id)?.name ?? "…");
@@ -487,6 +490,11 @@ async function moveInto(keys: string[], prefix: string) {
   }
 }
 
+function compareFolder() {
+  compare.startFrom(uploadTarget.value);
+  void router.push({ name: "compare" });
+}
+
 function goTo(prefix: string) {
   router.push({
     name: "explorer",
@@ -605,6 +613,9 @@ function goTo(prefix: string) {
             @click="openPrompt('newFolder')"
           >
             <FolderPlus /> {{ $t("ops.newFolder") }}
+          </Button>
+          <Button variant="ghost" size="sm" @click="compareFolder">
+            <GitCompareArrows /> {{ $t("compare.action") }}
           </Button>
           <span class="text-muted-foreground ml-auto hidden text-[11px] lg:inline">
             {{ $t("explorer.dropHint") }}

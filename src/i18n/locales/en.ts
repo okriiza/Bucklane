@@ -13,6 +13,7 @@ export default {
   nav: {
     support: "Support Bucklane",
     connections: "Connections",
+    compare: "Compare",
     settings: "Settings",
     about: "About",
     noConnections: "No saved connections",
@@ -273,6 +274,71 @@ export default {
     moveNote:
       "Files appear in Transfers. Within one connection the provider copies them directly; otherwise they're streamed through this computer. Each original is deleted only after its copy is verified, and only if it didn't change in the meantime; otherwise it's kept and flagged in Transfers.",
     moveSubmit: "Move",
+  },
+  compare: {
+    action: "Compare with…",
+    title: "Compare buckets",
+    subtitle:
+      "Find what one bucket has that another doesn't, then copy only that. Useful after switching storage, when files kept arriving at the old one.",
+    noConnections: "Add the connections you want to compare first.",
+    source: "Copy from",
+    destination: "Copy to",
+    wholeBucket: "Whole bucket",
+    swap: "Swap the two sides",
+    dates: "Last modified",
+    from: "Changed since",
+    until: "Until",
+    datesHint:
+      "Uses the last-modified date at the source, in this computer's time zone. Both days are included. Leave empty to compare everything.",
+    invalidDate: "Enter a date as YYYY-MM-DD.",
+    endBeforeStart: "The end date is before the start date.",
+    run: "Compare",
+    again: "Compare again",
+    listingSource: "Listing the source: {count} objects so far…",
+    listingDestination: "Checking the destination: {count} objects so far…",
+    found: "Not yet at the destination",
+    upToDate: "The destination is up to date",
+    nothingFound: "No objects at the source match these dates",
+    allQueued: "Everything selected is queued",
+    queued: "{count} copy is in Transfers. | {count} copies are in Transfers.",
+    summary:
+      "{period}. {identical} already at the destination, {total} objects in the source in total.",
+    period: {
+      from: "Changed since {from}",
+      until: "Changed until {until}",
+      between: "Changed from {from} until {until}",
+      any: "Any date",
+    },
+    truncated: "Only the first 10,000 are listed. Copy these, then compare again to get the rest.",
+    kinds: {
+      MISSING: {
+        title: "Missing",
+        hint: "Only the source has these.",
+      },
+      SOURCE_NEWER: {
+        title: "Changed at the source",
+        hint: "The destination has an older version. Copying replaces it.",
+      },
+      DESTINATION_NEWER: {
+        title: "Newer at the destination",
+        hint: "Written at the destination after the source. Copying puts the older version back, so these aren't selected.",
+      },
+    },
+    objects: "{count} object | {count} objects",
+    selectGroup: "Select all: {group}",
+    modifiedAtSource: "Modified at source",
+    modifiedAtDestination: "Modified at destination",
+    showMore: "Show more ({shown} of {total})",
+    selected: "{count} selected · {size}",
+    copy: "Copy to destination",
+    queueing: "Queueing…",
+    verifyHint: "When they finish, compare again to check that nothing is left.",
+    rejected: "{count} object was not queued | {count} objects were not queued",
+    replaceTitle:
+      "Replace {count} object at the destination? | Replace {count} objects at the destination?",
+    replaceOlder: "The versions there are older than the ones at the source. This can't be undone.",
+    replaceNewer:
+      "{count} of them is newer at the destination and would go back to the older version. This can't be undone. | {count} of them are newer at the destination and would go back to the older version. This can't be undone.",
   },
   metadata: {
     action: "Edit metadata",

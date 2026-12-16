@@ -703,6 +703,25 @@ cancel_prefix_relocate(planId)
 - Partial results are normal: the UI never reports full success while `failed` or `sourcesKept` is non-empty.
 - Folders can be dragged onto another folder or a breadcrumb segment; a folder is always dragged on its own.
 
+### 6.3.4 Compare and Catch Up
+
+Finds what a source location has that a destination doesn't, so a migration can be caught up after the switch. A location is a connection, a bucket, and an optional folder.
+
+```text
+compare_locations({ comparisonId, source, destination, modifiedFrom, modifiedBefore }) → CompareResult
+cancel_comparison(comparisonId)
+enqueue_compare_copy({ source, destination, items }) → EnqueueItemResult[]
+```
+
+- `compare_locations` only lists. ListObjectsV2 has no date filter, so the whole source is listed and only objects with `modifiedFrom <= lastModified < modifiedBefore` are kept (at most 500,000). The destination listing is then streamed and matched by key relative to each folder; it is skipped when nothing is in range.
+- The UI turns the chosen days into moments in the local time zone; the end day is included.
+- Objects with the same size and ETag are identical. Different sizes, or different MD5 ETags, mean different contents. Multipart ETags depend on the part size, so for those equal sizes count as identical unless the source is newer.
+- Differences are `MISSING`, `SOURCE_NEWER`, or `DESTINATION_NEWER` (also used when the order is unknown). The UI never preselects `DESTINATION_NEWER`, because copying it can undo a change made after the switch.
+- At most 10,000 differences are returned, `MISSING` first; the totals always cover everything and `truncated` is set.
+- Locations that are equal or contain each other are refused.
+- Progress is emitted as `compare-progress { comparisonId, sourceObjects, destinationObjects }` after every page.
+- `enqueue_compare_copy` creates ordinary copy transfers (§9.5). An item replaces its destination only if `replace` is set and a fresh HEAD still returns the ETag the comparison saw; otherwise it is rejected. An object that appeared at a `MISSING` key is caught when the transfer runs.
+
 ## 6.4 Local File Selection
 
 The frontend **never** sends filesystem paths to the backend for read/write operations. Local files and folders can only be used after the user selects them through a native dialog opened from the Rust side.

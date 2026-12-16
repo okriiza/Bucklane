@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{SecondsFormat, Utc};
+use futures_util::StreamExt;
 use sqlx::SqlitePool;
 use tauri::AppHandle;
 use tauri_specta::Event;
@@ -17,6 +18,7 @@ use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use crate::domain::bucket::validate_bucket_name;
+use crate::domain::compare::{CompareCopyItem, EnqueueCompareCopyInput};
 use crate::domain::object::{ObjectMetadata, RelocateMode};
 use crate::domain::settings::AppSettings;
 use crate::domain::transfer::{
@@ -35,6 +37,7 @@ use crate::security::local_selection::{
     MAX_FOLDER_FILES, SelectionKind, SelectionRegistry, collect_files, join_in_dir, join_relative,
     numbered_name, safe_local_file_name, stays_within,
 };
+use crate::services::compare_service::MAX_DIFFERENCES;
 use crate::services::connection_service::ConnectionService;
 
 /// Progress events are throttled so large transfers don't flood the UI.
@@ -45,6 +48,8 @@ const PERSIST_EVERY_TICKS: u32 = 7;
 const MAX_KEY_LEN: usize = 1024;
 /// `name (1).ext` … `name (999).ext` are tried before giving up.
 const MAX_RENAME_ATTEMPTS: u32 = 999;
+/// Destinations re-checked in parallel before they are replaced.
+const REPLACE_CHECK_CONCURRENCY: usize = 8;
 
 /// Runs uploads and downloads as managed background tasks (TSD §9).
 ///
@@ -588,6 +593,86 @@ impl TransferManager {
                 transfer_id: transfer,
                 key,
             });
+        }
+        Ok(results)
+    }
+
+    /// Queues copies of differences a comparison found, each to the same key
+    /// relative to the compared folders. A destination is replaced only if the
+    /// item says so and it still is the version the comparison saw.
+    pub async fn enqueue_compare_copy(
+        &self,
+        input: EnqueueCompareCopyInput,
+    ) -> Result<Vec<EnqueueItemResult>, AppError> {
+        let source = input.source.validated()?;
+        let destination = input.destination.validated()?;
+        if source.overlaps(&destination) {
+            return Err(AppError::new(
+                ErrorCode::InvalidInput,
+                "The source and destination are the same place, or one is inside the other.",
+            ));
+        }
+        if input.items.len() > MAX_DIFFERENCES {
+            return Err(AppError::new(
+                ErrorCode::OperationUnsupported,
+                format!("At most {MAX_DIFFERENCES} objects can be copied at once."),
+            ));
+        }
+        let connections = self.inner.connections();
+        let source_name = connections.get(&source.connection_id).await?.name;
+        let connection_name = connections.get(&destination.connection_id).await?.name;
+        let provider = S3StorageProvider::new(
+            connections
+                .client_for_bucket(&destination.connection_id, &destination.bucket)
+                .await?,
+        );
+
+        let mut checked = futures_util::stream::iter(input.items)
+            .map(|item| {
+                let (provider, source, destination) = (&provider, &source, &destination);
+                async move {
+                    let target = compare_copy_target(
+                        provider,
+                        &source.prefix,
+                        &destination.bucket,
+                        &destination.prefix,
+                        &item,
+                    )
+                    .await;
+                    (item, target)
+                }
+            })
+            .buffered(REPLACE_CHECK_CONCURRENCY);
+
+        let mut results = Vec::new();
+        while let Some((item, target)) = checked.next().await {
+            let (key, overwrite) = match target {
+                Ok(target) => target,
+                Err(error) => {
+                    results.push(rejected(&item.key, &item.key, error));
+                    continue;
+                }
+            };
+            let transfer_id = self
+                .create(
+                    &destination.connection_id,
+                    &connection_name,
+                    TransferDirection::Copy,
+                    &destination.bucket,
+                    &key,
+                    "",
+                    item.size,
+                    overwrite,
+                    Some(TransferSource {
+                        connection_id: Some(source.connection_id.clone()),
+                        connection_name_snapshot: source_name.clone(),
+                        bucket: source.bucket.clone(),
+                        key: item.key,
+                        delete_after_copy: false,
+                    }),
+                )
+                .await?;
+            results.push(EnqueueItemResult::Queued { transfer_id, key });
         }
         Ok(results)
     }
@@ -1250,6 +1335,49 @@ async fn plan_copy(
             }
         })
         .collect())
+}
+
+/// Where a difference is copied to, and whether it replaces an object there.
+/// Something that appeared at a missing key since the comparison is caught
+/// when the transfer runs (`upload::ensure_destination_free`).
+async fn compare_copy_target(
+    provider: &S3StorageProvider,
+    source_prefix: &str,
+    bucket: &str,
+    prefix: &str,
+    item: &CompareCopyItem,
+) -> Result<(String, bool), AppError> {
+    let relative = item
+        .key
+        .strip_prefix(source_prefix)
+        .filter(|r| !r.is_empty())
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorCode::InvalidInput,
+                "This object is outside the compared folder.",
+            )
+        })?;
+    let key = format!("{prefix}{relative}");
+    if key.len() > MAX_KEY_LEN {
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            format!("The destination key would be longer than {MAX_KEY_LEN} bytes."),
+        ));
+    }
+    if !item.replace {
+        return Ok((key, false));
+    }
+    match provider.head_object(bucket, &key).await {
+        Ok(current) if item.destination_etag.is_some() && current.etag != item.destination_etag => {
+            Err(AppError::new(
+                ErrorCode::InvalidInput,
+                "The destination changed since the comparison, so it was not replaced. Compare again.",
+            ))
+        }
+        Ok(_) => Ok((key, true)),
+        Err(err) if err.code == ErrorCode::ObjectNotFound => Ok((key, false)),
+        Err(err) => Err(err),
+    }
 }
 
 /// Every object under `prefix`, refusing folders larger than the limit.
@@ -2129,6 +2257,44 @@ mod s3_integration_tests {
             ],
             "marker kept, sibling excluded, existing copy detected"
         );
+    }
+
+    #[tokio::test]
+    async fn compare_copy_replaces_only_the_version_it_saw() {
+        let Some(f) = Fixture::new().await else {
+            return;
+        };
+        let seen = put_object(&f, "v2/app/config.json", b"old".to_vec()).await;
+        let provider = S3StorageProvider::new(f.client.clone());
+        let item = |replace, etag: Option<&str>| CompareCopyItem {
+            key: "app/config.json".into(),
+            size: Some(3),
+            replace,
+            destination_etag: etag.map(str::to_owned),
+        };
+        let target = async |item: CompareCopyItem| {
+            compare_copy_target(&provider, "app/", &f.bucket, "v2/app/", &item).await
+        };
+        let key = "v2/app/config.json".to_owned();
+
+        assert_eq!(
+            target(item(false, None)).await.unwrap(),
+            (key.clone(), false)
+        );
+        assert_eq!(
+            target(item(true, Some(&seen))).await.unwrap(),
+            (key.clone(), true)
+        );
+
+        put_object(&f, &key, b"written after the switch".to_vec()).await;
+        let err = target(item(true, Some(&seen))).await.unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidInput);
+
+        let outside = CompareCopyItem {
+            key: "other/config.json".into(),
+            ..item(false, None)
+        };
+        assert!(target(outside).await.is_err());
     }
 
     #[tokio::test]

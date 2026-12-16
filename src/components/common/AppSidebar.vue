@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownCircle, Heart, Info, Settings } from "@lucide/vue";
+import { ArrowDownCircle, GitCompareArrows, Heart, Info, Settings } from "@lucide/vue";
 import { toast } from "vue-sonner";
 
 import ConnectionList from "@/components/connections/ConnectionList.vue";
@@ -10,6 +10,7 @@ import BackendStatusBadge from "./BackendStatusBadge.vue";
 import BrandMark from "./BrandMark.vue";
 
 const links = [
+  { to: "/compare", label: "nav.compare", icon: GitCompareArrows },
   { to: "/settings", label: "nav.settings", icon: Settings },
   { to: "/about", label: "nav.about", icon: Info },
 ] as const;
