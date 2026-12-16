@@ -13,6 +13,11 @@ Notable changes to Bucklane. Versions follow [Semantic Versioning](https://semve
 - A connection of type Amazon S3 with its own endpoint no longer sends Amazon-only checksums, which some S3-compatible services don't accept.
 - The log now records the storage provider's own error code when a transfer fails.
 
+### Security
+
+- Updated the bundled SQLite, which could return stale memory when opening a crafted database ([RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459)). Bucklane only opens its own database.
+- Updated `serde_json`, `url`, `cookie`, and `vue-i18n` to releases that fix known advisories.
+
 ## 0.10.0 — 2026-11-16
 
 ### Added
