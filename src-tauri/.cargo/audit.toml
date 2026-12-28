@@ -2,4 +2,11 @@
 
 [advisories]
 # Explain each entry here and in docs/releasing.md, so it is revisited.
-ignore = []
+ignore = [
+    # zbus < 6.9 stops reading from D-Bus after a message with an unknown
+    # header field. Linux only, and a local program could at most make the
+    # keyring or "show in folder" stop responding until Bucklane restarts.
+    # The fix can't be taken yet: tauri-plugin-opener 2.7.3 and keyring 4.2
+    # (latest stable) require zbus 5. Remove this once both allow zbus 6.9.
+    "RUSTSEC-2026-0724",
+]
