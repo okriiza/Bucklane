@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp, FolderSearch, Pause, Play, RotateCw, X } from "@lucide/vue";
-import { onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 
@@ -8,10 +8,19 @@ import { Button } from "@/components/ui/button";
 import { toAppError, type TransferDto } from "@/services/tauri";
 import { useTransferStore } from "@/stores/transfers";
 import { formatBytes, formatDuration, formatSpeed } from "@/utils/format";
-import { TRANSFER_ICONS, transferKind, transferName as name } from "@/utils/transfer";
+import {
+  firstTransfers,
+  TRANSFER_ICONS,
+  transferKind,
+  transferName as name,
+} from "@/utils/transfer";
 
 const store = useTransferStore();
 const { t: translate } = useI18n();
+/** Rows added per step; thousands of rows at once block the window. */
+const PAGE = 100;
+const shown = ref(PAGE);
+const rows = computed(() => firstTransfers(store.transfers, shown.value));
 /** The file manager has a different name on each platform. */
 const revealLabel = translate(
   navigator.userAgent.includes("Mac")
@@ -166,7 +175,7 @@ const STATUS_CLASS: Record<TransferDto["status"], string> = {
       </p>
       <ul v-else class="divide-y text-xs">
         <li
-          v-for="t in store.transfers"
+          v-for="t in rows"
           :key="t.id"
           class="hover:bg-accent/40 grid grid-cols-[1rem_minmax(0,1fr)_10rem_9rem_3.5rem] items-center gap-3 px-4 py-2 transition-colors"
         >
@@ -300,6 +309,16 @@ const STATUS_CLASS: Record<TransferDto["status"], string> = {
               <RotateCw />
             </Button>
           </div>
+        </li>
+        <li v-if="store.transfers.length > rows.length" class="flex justify-center p-2">
+          <Button variant="ghost" size="sm" @click="shown += PAGE">
+            {{
+              $t("transfers.showMore", {
+                shown: rows.length.toLocaleString(),
+                total: store.transfers.length.toLocaleString(),
+              })
+            }}
+          </Button>
         </li>
       </ul>
     </div>

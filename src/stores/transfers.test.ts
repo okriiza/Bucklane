@@ -130,4 +130,36 @@ describe("useTransferStore", () => {
     expect(store.speedOf("t1")).toBeNull();
     vi.useRealTimers();
   });
+
+  it("applies a burst of events together, keeping the latest of each", () => {
+    vi.useFakeTimers();
+    const store = useTransferStore();
+    const listener = vi.fn();
+    store.onCompleted(listener);
+
+    for (let i = 0; i < 1_000; i++) {
+      store.receive(transfer({ id: `t${i}`, status: "RUNNING" }));
+      store.receive(transfer({ id: `t${i}`, status: "COMPLETED" }));
+    }
+    expect(store.transfers).toHaveLength(0);
+
+    vi.advanceTimersByTime(200);
+    expect(store.transfers).toHaveLength(1_000);
+    expect(store.activeCount).toBe(0);
+    expect(listener).toHaveBeenCalledTimes(1_000);
+    vi.useRealTimers();
+  });
+
+  it("does not bring cleared transfers back from waiting events", async () => {
+    vi.useFakeTimers();
+    mocked.listTransfers.mockResolvedValue({ status: "ok", data: [] });
+    const store = useTransferStore();
+    store.receive(transfer({ status: "COMPLETED" }));
+
+    await store.load();
+    vi.advanceTimersByTime(1_000);
+
+    expect(store.transfers).toHaveLength(0);
+    vi.useRealTimers();
+  });
 });

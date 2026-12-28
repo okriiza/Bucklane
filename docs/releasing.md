@@ -6,7 +6,7 @@ Installers are built by GitHub Actions (`.github/workflows/release.yml`) and att
 
 `src-tauri/.cargo/audit.toml` lists advisories that CI's `cargo audit` ignores because no fix can be taken yet. Before each release, check whether one can be taken now and, if so, upgrade and remove the entry:
 
-No advisory is ignored at the moment.
+- **RUSTSEC-2026-0724** (`zbus` < 6.9.0, Linux only): needs `tauri-plugin-opener` and `keyring` releases that use `zbus` 6; `tauri-plugin-opener` 2.7.3 and `keyring` 4.2 require 5. Update both in `src-tauri`, then check that `cargo tree -i zbus --target all` shows 6.9 or later.
 
 ## 1. Bump the version
 

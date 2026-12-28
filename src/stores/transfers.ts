@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef, triggerRef } from "vue";
 
 import {
   commands,
@@ -16,6 +16,11 @@ type Listener = (t: TransferDto) => void;
 const SPEED_SMOOTHING = 0.3;
 /** Samples closer together than this are merged to avoid noisy spikes. */
 const MIN_SAMPLE_MS = 250;
+/**
+ * Events are applied together this often. A queue of thousands of small files
+ * sends far more events than the list can be redrawn for.
+ */
+const FLUSH_MS = 200;
 
 interface SpeedSample {
   bytes: number;
@@ -30,33 +35,44 @@ interface SpeedSample {
  * (re)start the backend list is authoritative (TSD §6.7).
  */
 export const useTransferStore = defineStore("transfers", () => {
-  const byId = ref(new Map<string, TransferDto>());
+  // Changed in place and triggered once per batch; copying thousands of
+  // entries for every event would block the window.
+  const byId = shallowRef(new Map<string, TransferDto>());
   const loadError = ref<AppError | null>(null);
   const completionListeners = new Set<Listener>();
-  const speeds = ref(new Map<string, SpeedSample>());
+  const speeds = shallowRef(new Map<string, SpeedSample>());
+  /** Latest state of transfers with events since the last flush. */
+  const pending = new Map<string, TransferDto>();
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let started = false;
 
   const transfers = computed(() =>
-    [...byId.value.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    // ISO dates in UTC sort as plain strings, much faster than localeCompare.
+    [...byId.value.values()].sort((a, b) =>
+      a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
+    ),
   );
-  const activeCount = computed(
-    () => transfers.value.filter((t) => t.status === "QUEUED" || t.status === "RUNNING").length,
-  );
-  /** Paused downloads are FAILED in the backend but are not failures. */
-  const failedCount = computed(
-    () => transfers.value.filter((t) => t.status === "FAILED" && !t.paused).length,
-  );
-  const pausedCount = computed(() => transfers.value.filter((t) => t.paused).length);
-  const hasFinished = computed(() =>
-    transfers.value.some((t) => ["COMPLETED", "FAILED", "CANCELED"].includes(t.status)),
-  );
+  const counts = computed(() => {
+    const result = { active: 0, failed: 0, paused: 0, finished: 0 };
+    for (const t of byId.value.values()) {
+      if (t.status === "QUEUED" || t.status === "RUNNING") result.active++;
+      else result.finished++;
+      if (t.paused) result.paused++;
+      // Paused transfers are FAILED in the backend but are not failures.
+      else if (t.status === "FAILED") result.failed++;
+    }
+    return result;
+  });
+  const activeCount = computed(() => counts.value.active);
+  const failedCount = computed(() => counts.value.failed);
+  const pausedCount = computed(() => counts.value.paused);
+  const hasFinished = computed(() => counts.value.finished > 0);
 
   /** Updates the smoothed speed of a running transfer from a progress event. */
   function sampleSpeed(t: TransferDto) {
-    const next = new Map(speeds.value);
+    const next = speeds.value;
     if (t.status !== "RUNNING") {
-      if (!next.delete(t.id)) return;
-      speeds.value = next;
+      next.delete(t.id);
       return;
     }
     const now = Date.now();
@@ -73,7 +89,6 @@ export const useTransferStore = defineStore("transfers", () => {
         prev.rate === null ? instant : prev.rate + SPEED_SMOOTHING * (instant - prev.rate);
       next.set(t.id, { bytes, at: now, rate });
     }
-    speeds.value = next;
   }
 
   /** Bytes per second, or null when not running or not yet measured. */
@@ -92,19 +107,43 @@ export const useTransferStore = defineStore("transfers", () => {
     await unwrap(commands.revealTransfer(id));
   }
 
-  function upsert(t: TransferDto) {
-    sampleSpeed(t);
-    const previous = byId.value.get(t.id);
-    const next = new Map(byId.value);
-    next.set(t.id, t);
-    byId.value = next;
-    if (t.status === "COMPLETED" && previous?.status !== "COMPLETED") {
-      completionListeners.forEach((listener) => listener(t));
+  function apply(updates: Iterable<TransferDto>) {
+    const completed: TransferDto[] = [];
+    for (const t of updates) {
+      sampleSpeed(t);
+      if (t.status === "COMPLETED" && byId.value.get(t.id)?.status !== "COMPLETED") {
+        completed.push(t);
+      }
+      byId.value.set(t.id, t);
     }
+    triggerRef(byId);
+    triggerRef(speeds);
+    for (const t of completed) completionListeners.forEach((listener) => listener(t));
+  }
+
+  function upsert(t: TransferDto) {
+    apply([t]);
+  }
+
+  /** Takes a backend event; it shows up with the next flush. */
+  function receive(t: TransferDto) {
+    pending.set(t.id, t);
+    flushTimer ??= setTimeout(flush, FLUSH_MS);
+  }
+
+  function flush() {
+    clearTimeout(flushTimer);
+    flushTimer = undefined;
+    if (!pending.size) return;
+    const updates = [...pending.values()];
+    pending.clear();
+    apply(updates);
   }
 
   async function load() {
     try {
+      // Older than the list about to be read, so they must not replace it.
+      flush();
       const list = await unwrap(commands.listTransfers());
       byId.value = new Map(list.map((t) => [t.id, t]));
       loadError.value = null;
@@ -117,7 +156,7 @@ export const useTransferStore = defineStore("transfers", () => {
   async function start() {
     if (started) return;
     started = true;
-    await events.transferUpdate.listen((event) => upsert(event.payload));
+    await events.transferUpdate.listen((event) => receive(event.payload));
     await load();
   }
 
@@ -155,6 +194,7 @@ export const useTransferStore = defineStore("transfers", () => {
     start,
     load,
     upsert,
+    receive,
     speedOf,
     etaOf,
     reveal,
