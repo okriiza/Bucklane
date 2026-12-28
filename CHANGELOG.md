@@ -2,7 +2,7 @@
 
 Notable changes to Bucklane. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.11.1 — 2026-12-28
 
 ### Fixed
 
