@@ -87,11 +87,16 @@ impl TransferRepository {
         row.as_ref().map(from_row).transpose()
     }
 
+    /// The newest transfers, plus every one still queued or running: a large
+    /// queue must not drop out of the list.
     pub async fn list_recent(&self) -> Result<Vec<StoredTransfer>, AppError> {
         let rows = sqlx::query(concat!(
             "SELECT ",
             columns!(),
-            " FROM transfers ORDER BY created_at DESC LIMIT ?"
+            " FROM transfers
+              WHERE status IN ('QUEUED', 'RUNNING')
+                 OR id IN (SELECT id FROM transfers ORDER BY created_at DESC LIMIT ?)
+              ORDER BY created_at DESC"
         ))
         .bind(LIST_LIMIT)
         .fetch_all(&self.pool)
@@ -315,4 +320,54 @@ fn from_row(row: &SqliteRow) -> Result<StoredTransfer, AppError> {
         started_at: row.try_get("started_at")?,
         completed_at: row.try_get("completed_at")?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::test_pool;
+
+    #[tokio::test]
+    async fn list_keeps_every_queued_transfer() {
+        let repo = TransferRepository::new(test_pool().await);
+        let total = LIST_LIMIT + 20;
+        for i in 0..total {
+            // The oldest ten are still queued, beyond the limit.
+            let status = if i < 10 {
+                TransferStatus::Queued
+            } else {
+                TransferStatus::Completed
+            };
+            repo.insert(&StoredTransfer {
+                id: format!("t{i:04}"),
+                connection_id: None,
+                connection_name_snapshot: "S3".into(),
+                direction: TransferDirection::Upload,
+                bucket: "b".into(),
+                object_key: "k".into(),
+                local_path: "/tmp/k".into(),
+                bytes_total: None,
+                bytes_transferred: 0,
+                status,
+                retry_count: 0,
+                error_code: None,
+                error_message: None,
+                multipart_upload_id: None,
+                overwrite: false,
+                resume_etag: None,
+                resume_offset: 0,
+                source: None,
+                created_at: format!("2026-12-28T00:00:00.{i:04}Z"),
+                started_at: None,
+                completed_at: None,
+            })
+            .await
+            .unwrap();
+        }
+
+        let listed = repo.list_recent().await.unwrap();
+        assert_eq!(listed.len() as i64, LIST_LIMIT + 10);
+        assert_eq!(listed[0].id, format!("t{:04}", total - 1));
+        assert_eq!(listed.last().unwrap().id, "t0000");
+    }
 }

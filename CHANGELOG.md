@@ -2,6 +2,12 @@
 
 Notable changes to Bucklane. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **Bucklane stays responsive with thousands of transfers.** Queueing up to 10,000 files at once no longer freezes the window. The Transfers panel shows 100 at a time, with running and failed ones first, and **Show more** for the rest.
+
 ## 0.11.0 — 2026-12-16
 
 ### Added

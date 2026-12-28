@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TransferDto } from "@/services/tauri";
 
-import { transferKind, transferName } from "./transfer";
+import { firstTransfers, transferKind, transferName } from "./transfer";
 
 const base = {
   direction: "COPY",
@@ -31,5 +31,14 @@ describe("transfer helpers", () => {
     expect(transferName(base)).toBe("logo.svg");
     expect(transferName({ ...base, objectKey: "archive/brand/" })).toBe("brand/");
     expect(transferName({ ...base, direction: "UPLOAD", localFileName: "a.txt" })).toBe("a.txt");
+  });
+
+  it("shows running and failed transfers first when the list is cut off", () => {
+    const list = ["QUEUED", "QUEUED", "FAILED", "COMPLETED", "RUNNING"].map(
+      (status, i) => ({ ...base, id: `${i}`, status }) as TransferDto,
+    );
+    const ids = (limit: number) => firstTransfers(list, limit).map((t) => t.id);
+    expect(ids(5)).toEqual(["0", "1", "2", "3", "4"]);
+    expect(ids(3)).toEqual(["4", "2", "0"]);
   });
 });

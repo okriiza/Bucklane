@@ -372,6 +372,7 @@ export default {
     active: "{count} active",
     failed: "{count} failed",
     clearFinished: "Clear finished",
+    showMore: "Show more ({shown} of {total})",
     upload: "Upload",
     download: "Download",
     copy: "Copy",
